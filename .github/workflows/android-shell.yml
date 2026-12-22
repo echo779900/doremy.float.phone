@@ -46,13 +46,19 @@ jobs:
 
       - name: Decode keystore (optional)
         if: ${{ env.SHELL_KEYSTORE_BASE64 != '' }}
+        shell: bash
         run: |
-          echo "$SHELL_KEYSTORE_BASE64" | base64 -d > /tmp/shell.keystore
-          echo "SHELL_KEYSTORE_FILE=/tmp/shell.keystore" >> "$GITHUB_ENV"
+          set -euo pipefail
+          umask 077
+          KEYSTORE_PATH="$RUNNER_TEMP/shell.keystore"
+          printf '%s' "$SHELL_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          echo "SHELL_KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
       - name: Validate optional release signing secrets
         shell: bash
         run: |
+          set -euo pipefail
           if [[ -n "$SHELL_KEYSTORE_BASE64" ]]; then
             for key in SHELL_KEYSTORE_PASSWORD SHELL_KEY_ALIAS SHELL_KEY_PASSWORD; do
               if [[ -z "${!key}" ]]; then
@@ -60,6 +66,10 @@ jobs:
                 exit 1
               fi
             done
+            # 提前校验 keystore 密码与别名，避免到签名阶段才报模糊错误。
+            keytool -list -keystore "$SHELL_KEYSTORE_FILE" \
+              -storepass "$SHELL_KEYSTORE_PASSWORD" \
+              -alias "$SHELL_KEY_ALIAS" > /dev/null
           else
             echo "No release keystore configured. Only the installable debug APK will be published; unsigned release APKs are intentionally skipped."
           fi

@@ -6,6 +6,20 @@ plugins {
 // 签名：CI 里通过环境变量注入 keystore（见 android-shell/README.md）；
 // 没有配置时 release 构建产出未签名 APK，debug 构建始终可直接安装测试。
 def ksFile = System.getenv("SHELL_KEYSTORE_FILE")
+// 工作流会先把 SHELL_KEYSTORE_BASE64 解码成文件并设置 SHELL_KEYSTORE_FILE；
+// 本地只设置约定的四个变量时，这里直接解码到构建目录，免去手工转换。
+def ksBase64 = System.getenv("SHELL_KEYSTORE_BASE64")
+if (!ksFile && ksBase64) {
+    def signingDir = rootProject.layout.buildDirectory.dir("signing").get().asFile
+    signingDir.mkdirs()
+    def decoded = new File(signingDir, "shell-release.keystore")
+    decoded.bytes = ksBase64.decodeBase64()
+    decoded.setReadable(false, false)
+    decoded.setReadable(true, true)
+    decoded.setWritable(false, false)
+    decoded.setWritable(true, true)
+    ksFile = decoded.absolutePath
+}
 def siteUrl = (System.getenv("SHELL_SITE_URL") ?: "https://example.invalid").replaceAll('/+$', '')
 
 android {
@@ -53,6 +67,7 @@ android {
         signingConfigs {
             release {
                 storeFile file(ksFile)
+                storeType "JKS"
                 storePassword System.getenv("SHELL_KEYSTORE_PASSWORD")
                 keyAlias System.getenv("SHELL_KEY_ALIAS")
                 keyPassword System.getenv("SHELL_KEY_PASSWORD")

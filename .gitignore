@@ -47,3 +47,5 @@ android-shell/**/build/
 *.jks
 *.p12
 *.pfx
+# Local-only signing bundle generated for the operator; never commit.
+/.signing/
